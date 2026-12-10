@@ -1,40 +1,3 @@
-# Oem
-
-Starting with Part 1: Angular Frontend (per your last instruction), here is the complete step-by-step setup to upload or scan nested OEM folders of .xlsx files, group matching descriptions across all OEMs, and display each OEM's separated parameters side by side.
-1. Prerequisites and Project Setup
-Make sure you have Node.js (v18+) and the Angular CLI installed, then scaffold a standalone Angular app:
-npm install -g @angular/cli
-ng new oem-comparator-frontend --standalone --routing=false --style=css
-cd oem-comparator-frontend
-
-Generate the model, service, and main component:
-ng generate interface models/oem-comparison
-ng generate service services/oem-comparison
-ng generate component components/oem-comparator
-
-2. Enable HttpClient and API Proxy
-src/app/app.config.ts
-Register provideHttpClient() so Angular can talk to the Node.js backend:
-import { ApplicationConfig } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
-
-export const appConfig: ApplicationConfig = {
-  providers: [provideHttpClient()]
-};
-
-proxy.conf.json (project root)
-Forward /api calls to your Node.js server (http://localhost:3000) to avoid CORS issues during development:
-{
-  "/api": {
-    "target": "http://localhost:3000",
-    "secure": false,
-    "changeOrigin": true
-  }
-}
-
-In angular.json, add "proxyConfig": "proxy.conf.json" under projects -> oem-comparator-frontend -> architect -> serve -> options.
-3. Define the Data Models (API Contract)
-Create src/app/models/oem-comparison.ts. This defines the exact JSON structure your Node.js backend will return in Part 2:
 export interface OemEntry {
   oem: string;                                  // Folder name, e.g., "OEM_Bosch"
   sourceFile: string;                           // e.g., "specs_2026.xlsx"
@@ -56,10 +19,9 @@ export interface ComparisonResponse {
   groups: DescriptionGroup[];
 }
 
-4. Create the Angular API Service
-Update src/app/services/oem-comparison.service.ts. It supports two input modes:
- * Browser folder upload (webkitdirectory), preserving each file's relative path (ParentFolder/OEM_Name/file.xlsx) so the backend knows which OEM folder each file belongs to.
- * Server-side folder path, useful if your folders already sit on the same machine as the Node.js backend.
+
+2
+
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -108,8 +70,59 @@ export class OemComparisonService {
   }
 }
 
-5. Build the OEM Comparator Component
-src/app/components/oem-comparator/oem-comparator.component.ts
+
+3
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { ComparisonResponse } from '../models/oem-comparison';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class OemComparisonService {
+  private readonly baseUrl = '/api/oem';
+
+  constructor(private http: HttpClient) {}
+
+  uploadFolders(
+    files: File[],
+    descriptionColumn: string
+  ): Observable<ComparisonResponse> {
+    const formData = new FormData();
+    formData.append('descriptionColumn', descriptionColumn);
+
+    const relativePaths: string[] = [];
+    for (const file of files) {
+      formData.append('files', file, file.name);
+      // webkitRelativePath preserves "Root/OEM_A/file1.xlsx"
+      relativePaths.push(file.webkitRelativePath || file.name);
+    }
+    formData.append('relativePaths', JSON.stringify(relativePaths));
+
+    return this.http.post<ComparisonResponse>(`${this.baseUrl}/upload`, formData);
+  }
+
+  scanServerFolder(
+    folderPath: string,
+    descriptionColumn: string
+  ): Observable<ComparisonResponse> {
+    return this.http.post<ComparisonResponse>(`${this.baseUrl}/scan-path`, {
+      folderPath,
+      descriptionColumn
+    });
+  }
+
+  exportExcel(groups: any[]): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/export`, { groups }, {
+      responseType: 'blob'
+    });
+  }
+}
+
+
+4
+
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -235,7 +248,9 @@ export class OemComparatorComponent {
   }
 }
 
-src/app/components/oem-comparator/oem-comparator.component.html
+
+5
+
 <div class="container">
   <header class="header">
     <h1>OEM Excel Parameter Comparator</h1>
@@ -359,7 +374,9 @@ src/app/components/oem-comparator/oem-comparator.component.html
   </section>
 </div>
 
-src/app/components/oem-comparator/oem-comparator.component.css
+
+6
+
 .container { max-width: 1200px; margin: 24px auto; padding: 0 16px; font-family: system-ui, sans-serif; }
 .header h1 { margin: 0 0 6px; }
 .header p { margin: 0 0 20px; color: #555; }
@@ -395,8 +412,9 @@ th { background: #fafafa; font-weight: 600; }
 .param-name { font-weight: 600; color: #1e293b; }
 .diff-row { background: #fef9c3; }
 
-6. Wire It into AppComponent and Run
-Replace src/app/app.component.ts with:
+
+7
+
 import { Component } from '@angular/core';
 import { OemComparatorComponent } from './components/oem-comparator/oem-comparator.component';
 
@@ -408,10 +426,4 @@ import { OemComparatorComponent } from './components/oem-comparator/oem-comparat
 })
 export class AppComponent {}
 
-Start the frontend dev server:
-ng serve
 
-What You Need to Double-Check Before Part 2
- * Folder nesting depth: Confirm how your folders are structured (e.g., Category/OEM_Name/file.xlsx vs. OEM_Name/file.xlsx) so the Node.js backend extracts the exact OEM name from the right folder level.
- * Excel sheet layout: Note whether your .xlsx files have headers on row 1 and whether parameter names are separate columns (e.g., Description | Voltage | Torque | Weight) or key-value rows (e.g., Description | Parameter | Value).
-Let me know your folder depth and Excel column layout—or just say go ahead—and I'll build Part 2: the Node.js Backend to plug straight into this Angular frontend.
