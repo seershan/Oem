@@ -1,23 +1,126 @@
-export interface OemEntry {
-  oem: string;                                  // Folder name, e.g., "OEM_Bosch"
-  sourceFile: string;                           // e.g., "specs_2026.xlsx"
-  sheetName: string;                            // Excel tab name
-  parameters: Record<string, string | number | null>; // Column -> value pairs
-}
+<div class="container">
+  <header class="header">
+    <h1>OEM Excel Parameter Comparator</h1>
+    <p>Group matching descriptions across OEM folders and compare separated parameters.</p>
+  </header>
 
-export interface DescriptionGroup {
-  description: string;                          // Matched description text
-  parameterKeys: string[];                      // All distinct parameter columns found
-  oemCount: number;                             // Number of OEMs sharing this description
-  hasDifferences: boolean;                      // True if values differ across OEMs
-  entries: OemEntry[];                          // Per-OEM separated parameters
-}
+  <section class="control-panel">
+    <div class="mode-tabs">
+      <button [class.active]="inputMode === 'upload'" (click)="inputMode = 'upload'">
+        Upload Root Folder
+      </button>
+      <button [class.active]="inputMode === 'path'" (click)="inputMode = 'path'">
+        Scan Local/Server Path
+      </button>
+    </div>
 
-export interface ComparisonResponse {
-  totalFilesProcessed: number;
-  oemsDetected: string[];
-  groups: DescriptionGroup[];
-}
+    <div class="form-row">
+      <div *ngIf="inputMode === 'upload'" class="field">
+        <label>Select Parent Folder (containing OEM subfolders)</label>
+        <input
+          type="file"
+          webkitdirectory
+          directory
+          multiple
+          (change)="onFolderSelected($event)"
+        />
+        <small *ngIf="selectedFiles.length">
+          {{ selectedFiles.length }} Excel file(s) ready to upload
+        </small>
+      </div>
+
+      <div *ngIf="inputMode === 'path'" class="field">
+        <label>Root Folder Path on Server</label>
+        <input
+          type="text"
+          [(ngModel)]="serverFolderPath"
+          placeholder="e.g., C:\OEM_Folders or /data/oems"
+        />
+      </div>
+
+      <div class="field">
+        <label>Description Column Header</label>
+        <input
+          type="text"
+          [(ngModel)]="descriptionColumn"
+          placeholder="Description"
+        />
+      </div>
+
+      <button
+        class="primary-btn"
+        [disabled]="loading || (inputMode === 'upload' ? !selectedFiles.length : !serverFolderPath.trim())"
+        (click)="processFiles()"
+      >
+        {{ loading ? 'Processing...' : 'Compare Parameters' }}
+      </button>
+    </div>
+
+    <div *ngIf="errorMessage" class="error">{{ errorMessage }}</div>
+  </section>
+
+  <section *ngIf="result" class="results-section">
+    <div class="summary-bar">
+      <span><strong>Files:</strong> {{ result.totalFilesProcessed }}</span>
+      <span><strong>OEMs:</strong> {{ result.oemsDetected.join(', ') }}</span>
+      <span><strong>Descriptions Matched:</strong> {{ filteredGroups.length }}</span>
+      <button class="secondary-btn" (click)="downloadExport()">Export to Excel</button>
+    </div>
+
+    <div class="filters">
+      <input
+        type="text"
+        [(ngModel)]="searchTerm"
+        placeholder="Search by description..."
+      />
+
+      <select [(ngModel)]="selectedOem">
+        <option value="ALL">All OEMs</option>
+        <option *ngFor="let oem of result.oemsDetected" [value]="oem">{{ oem }}</option>
+      </select>
+
+      <label class="checkbox">
+        <input type="checkbox" [(ngModel)]="onlySharedDescriptions" />
+        Shared across 2+ OEMs only
+      </label>
+
+      <label class="checkbox">
+        <input type="checkbox" [(ngModel)]="onlyDifferences" />
+        Only show differing parameters
+      </label>
+    </div>
+
+    <div *ngFor="let group of filteredGroups" class="group-card">
+      <div class="group-header">
+        <h3>{{ group.description }}</h3>
+        <span class="badge">{{ group.oemCount }} OEM(s)</span>
+      </div>
+
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Parameter</th>
+              <th *ngFor="let oem of result.oemsDetected">{{ oem }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              *ngFor="let param of group.parameterKeys"
+              [class.diff-row]="isParameterDifferent(group, param)"
+            >
+              <td class="param-name">{{ param }}</td>
+              <td *ngFor="let oem of result.oemsDetected">
+                {{ getParameterValue(group, oem, param) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
 
 
 2
